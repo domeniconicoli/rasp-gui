@@ -1,0 +1,7 @@
+fastapi==0.95.2; python_version < "3.8"
+uvicorn==0.22.0; python_version < "3.8"
+scapy==2.5.0; python_version < "3.8"
+
+fastapi>=0.110,<1; python_version >= "3.8"
+uvicorn>=0.29,<1; python_version >= "3.8"
+scapy>=2.5; python_version >= "3.8"

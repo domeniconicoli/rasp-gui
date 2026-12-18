@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Rasp GUI</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="4 17 10 11 4 5"/>
+          <line x1="12" x2="20" y1="19" y2="19"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Rasp GUI</h1>
+        <p id="host-info">connessione al server…</p>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <span class="pill" id="status-pill">
+        <span class="dot"></span>
+        <span id="status-text">online</span>
+      </span>
+      <div class="user-area" id="user-area" hidden>
+        <span class="user-name" id="user-name"></span>
+        <button class="btn ghost small" id="logout-btn" type="button">Esci</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app-view" hidden>
+    <section class="intro">
+      <h2>Strumenti</h2>
+      <p>Seleziona uno strumento per configurarlo ed eseguirlo sul Raspberry Pi.</p>
+    </section>
+
+    <section id="tools" class="tool-grid" aria-live="polite"></section>
+    <p class="empty" id="empty-tools" hidden>Nessuno strumento disponibile.</p>
+  </main>
+
+  <section class="auth-view" id="auth-view" hidden>
+    <div class="auth-card">
+      <div class="auth-head">
+        <span class="tool-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+        </span>
+        <div>
+          <h2 id="auth-title">Accedi</h2>
+          <p id="auth-subtitle">Inserisci le credenziali per usare gli strumenti.</p>
+        </div>
+      </div>
+
+      <form id="auth-form" class="tool-form" autocomplete="off">
+        <label class="field">
+          <span class="field-label">Nome utente</span>
+          <input id="auth-username" name="username" type="text" autocapitalize="none" spellcheck="false" placeholder="admin">
+        </label>
+        <label class="field">
+          <span class="field-label">Password</span>
+          <input id="auth-password" name="password" type="password" placeholder="••••••••">
+        </label>
+        <label class="field" id="auth-confirm-field" hidden>
+          <span class="field-label">Conferma password</span>
+          <input id="auth-confirm" type="password" placeholder="Ripeti la password">
+        </label>
+        <div class="form-errors" id="auth-error" hidden></div>
+        <button class="btn primary auth-submit" id="auth-submit" type="submit">Accedi</button>
+      </form>
+
+      <p class="auth-note" id="auth-note"></p>
+      <p class="conn-note" id="conn-note"></p>
+    </div>
+  </section>
+
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-name" hidden>
+    <header class="drawer-head">
+      <div class="drawer-title">
+        <span class="tool-icon" id="drawer-icon" aria-hidden="true"></span>
+        <div>
+          <h2 id="drawer-name"></h2>
+          <p id="drawer-desc"></p>
+        </div>
+      </div>
+      <button class="icon-btn" id="drawer-close" type="button" title="Chiudi" aria-label="Chiudi">&times;</button>
+    </header>
+
+    <div class="drawer-body">
+      <form id="tool-form" class="tool-form" autocomplete="off"></form>
+      <div class="form-errors" id="form-errors" hidden></div>
+
+      <div class="actions">
+        <button class="btn primary" id="run-btn" type="button">Avvia</button>
+        <button class="btn danger" id="stop-btn" type="button" hidden>Ferma</button>
+        <span class="job-status idle" id="job-status">
+          <span class="dot"></span>
+          <span class="job-status-text">Pronto</span>
+          <span class="job-elapsed" id="job-elapsed"></span>
+        </span>
+      </div>
+
+      <div class="console-wrap">
+        <div class="console-head">
+          <span>Output</span>
+          <button class="link-btn" id="clear-log" type="button">pulisci</button>
+        </div>
+        <div class="console" id="console" role="log" aria-live="polite">
+          <div class="console-placeholder">L'output dello strumento apparirà qui.</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
