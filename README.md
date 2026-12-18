@@ -217,8 +217,8 @@ journalctl -u rasp-gui -f
   Assistant, stampanti, ecc.), SSDP/UPnP (legge `friendlyName`/`modelName`),
   NetBIOS (Node Status) e DNS inverso del resolver di sistema. La casella
   "Risolvi i nomi" si può disattivare per velocizzare.
-- In output: IP, NOME e MAC, con il Pi evidenziato come `(questo Pi)`. I nomi
-  non trovati compaiono come `sconosciuto`.
+- In output: IP, NOME e MAC, con il Pi evidenziato come `(Pi)`. I nomi non
+  trovati compaiono come `sconosciuto`.
 - Dispositivi con firewall che bloccano ARP/ICMP o su VLAN/AP con isolamento
   client potrebbero non comparire o non rispondere alla risoluzione nomi.
 - L'interfaccia è facoltativa: se lasciata vuota usa quella della route di

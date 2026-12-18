@@ -234,88 +234,82 @@ def _ip_from_arpa(name):
 # ---------------------------------------------------------------------------
 
 
-def mdns_lookup(ips, local_ip, timeout=2.5):
-    """Query PTR inverse mDNS (Bonjour) per ogni IP."""
-    results = {}
+def mdns_lookup(ips, local_ip, timeout=3.0):
+    """mDNS: PTR inversi e scoperta dei servizi comuni, in un solo socket.
+
+    Restituisce (nomi_da_ptr_inverso, nomi_dai_servizi).
+    """
+    reverse = {}
+    services = {}
     if not ips:
-        return results
+        return reverse, services
     wanted = set(ips)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            sock.setsockopt(
-                socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(local_ip)
-            )
-            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
-        except OSError:
-            pass
-        sock.bind(("", 0))
-        for ip in ips:
+
+    def drain(deadline):
+        while True:
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                break
+            sock.settimeout(max(0.05, remaining))
+            try:
+                data, addr = sock.recvfrom(9000)
+            except (socket.timeout, OSError):
+                break
+            for name, rtype, value in _dns_parse_all(data):
+                if rtype == TYPE_PTR:
+                    ip = _ip_from_arpa(name)
+                    if ip is not None:
+                        if ip in wanted and ip not in reverse and value:
+                            reverse[ip] = value
+                    else:
+                        ptrs.append((name, value))
+                elif rtype == TYPE_SRV:
+                    srvs[name.lower()] = value.lower()
+                    srv_sources.setdefault(value.lower(), addr[0])
+                elif rtype == TYPE_A:
+                    a_map[name.lower()] = value
+
+    def send_reverse(targets):
+        for ip in targets:
             packet = _dns_query_bytes(_arpa_name(ip), TYPE_PTR, txid=0)
             try:
                 sock.sendto(packet, MDNS_GROUP)
             except OSError:
-                continue
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            sock.settimeout(max(0.05, deadline - time.time()))
-            try:
-                data, _ = sock.recvfrom(9000)
-            except (socket.timeout, OSError):
-                break
-            _, records = _dns_parse(data)
-            for name, rtype, value in records:
-                if rtype != TYPE_PTR:
-                    continue
-                ip = _ip_from_arpa(name)
-                if ip in wanted and ip not in results and value:
-                    results[ip] = value
-    finally:
-        sock.close()
-    return results
+                pass
 
-
-def mdns_services_lookup(ips, local_ip, timeout=2.5):
-    """Scopre i servizi mDNS più comuni per ricavare nomi descrittivi."""
-    results = {}
-    if not ips:
-        return results
-    wanted = set(ips)
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            sock.setsockopt(
-                socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(local_ip)
-            )
-            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
-        except OSError:
-            pass
-        sock.bind(("", 0))
+    def send_services():
         for service in MDNS_SERVICES:
             packet = _dns_query_bytes(service, TYPE_PTR, txid=0)
             try:
                 sock.sendto(packet, MDNS_GROUP)
             except OSError:
                 pass
-        deadline = time.time() + timeout
-        ptrs = []
-        srvs = {}
-        a_map = {}
-        while time.time() < deadline:
-            sock.settimeout(max(0.05, deadline - time.time()))
-            try:
-                data, _ = sock.recvfrom(9000)
-            except (socket.timeout, OSError):
-                break
-            for name, rtype, value in _dns_parse_all(data):
-                if rtype == TYPE_PTR:
-                    ptrs.append((name, value))
-                elif rtype == TYPE_SRV:
-                    srvs[name.lower()] = value.lower()
-                elif rtype == TYPE_A:
-                    a_map[name.lower()] = value
+
+    ptrs = []
+    srvs = {}
+    a_map = {}
+    srv_sources = {}
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.setsockopt(
+                socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(local_ip)
+            )
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
+        except OSError:
+            pass
+        sock.bind(("", 0))
+        rounds = 3
+        for current in range(rounds):
+            if current == 0:
+                send_reverse(ips)
+            else:
+                missing = [ip for ip in ips if ip not in reverse]
+                if missing:
+                    send_reverse(missing)
+            send_services()
+            drain(time.time() + timeout / rounds)
     finally:
         sock.close()
 
@@ -325,8 +319,8 @@ def mdns_services_lookup(ips, local_ip, timeout=2.5):
         target = srvs.get(instance.lower())
         if not target:
             continue
-        ip = a_map.get(target)
-        if ip not in wanted or ip in results:
+        ip = a_map.get(target) or srv_sources.get(target)
+        if ip not in wanted:
             continue
         suffix = "." + service
         if instance.lower().endswith(suffix):
@@ -344,9 +338,9 @@ def mdns_services_lookup(ips, local_ip, timeout=2.5):
     for ip, by_service in candidates.items():
         for service in MDNS_SERVICES:
             if service in by_service:
-                results[ip] = by_service[service]
+                services[ip] = by_service[service]
                 break
-    return results
+    return reverse, services
 
 
 def _nbstat_name(data):
@@ -616,11 +610,10 @@ def ssdp_lookup(ip_set, local_ip, timeout=3.0):
 
 
 def resolve_names(ips, local_ip):
-    """Interroga in parallelo mDNS, servizi mDNS, NetBIOS, DNS e SSDP/UPnP."""
+    """Interroga in parallelo mDNS, NetBIOS, DNS e SSDP/UPnP."""
     tasks = {
         "ssdp": lambda: ssdp_lookup(set(ips), local_ip),
         "mdns": lambda: mdns_lookup(ips, local_ip),
-        "mdns_services": lambda: mdns_services_lookup(ips, local_ip),
         "nbns": lambda: nbns_lookup(ips),
         "dns": lambda: dns_lookup(ips),
     }
@@ -629,10 +622,18 @@ def resolve_names(ips, local_ip):
         futures = {pool.submit(fn): key for key, fn in tasks.items()}
         for future in as_completed(futures):
             key = futures[future]
-            try:
-                results[key] = future.result()
-            except Exception:
-                results[key] = {}
+            if key == "mdns":
+                try:
+                    reverse, services = future.result()
+                except Exception:
+                    reverse, services = {}, {}
+                results["mdns"] = reverse
+                results["mdns_services"] = services
+            else:
+                try:
+                    results[key] = future.result()
+                except Exception:
+                    results[key] = {}
     return results
 
 
@@ -778,7 +779,7 @@ def main():
     for ip in ips:
         mac = live.get(ip) or "-"
         if ip == my_ip:
-            name = "{} (questo Pi)".format(own_name)
+            name = "{} (Pi)".format(own_name)
         else:
             name = choose_name(ip, found) or "sconosciuto"
         rows.append((ip, name, mac))
